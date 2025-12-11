@@ -151,10 +151,15 @@ public class AuthController {
             BindingResult bindingResult,
             HttpServletRequest request) {
 
+        log.info("[로그인 요청] email={}, ip={}", loginRequest.getEmail(), getClientIpAddress(request));
+
         // Handle validation errors
         ResponseEntity<?> errors = getBindingError(bindingResult);
-        if (errors != null) return errors;
-        
+        if (errors != null) {
+            log.warn("[로그인 실패] 유효성 검사 실패 - email={}", loginRequest.getEmail());
+            return errors;
+        }
+
         try {
             // Authenticate user
             User user = userRepository.findByEmail(loginRequest.getEmail().toLowerCase())
@@ -195,16 +200,19 @@ public class AuthController {
                     .user(new AuthUserDto(user.getId(), user.getName(), user.getEmail(), user.getProfileImage()))
                     .build();
 
+            log.info("[로그인 성공] userId={}, email={}, sessionId={}", user.getId(), user.getEmail(), sessionInfo.getSessionId());
+
             return ResponseEntity.ok()
                     .header("Authorization", "Bearer " + token)
                     .header("x-session-id", sessionInfo.getSessionId())
                     .body(response);
 
         } catch (UsernameNotFoundException | BadCredentialsException e) {
+            log.warn("[로그인 실패] 인증 실패 - email={}, reason={}", loginRequest.getEmail(), e.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(StandardResponse.error("이메일 또는 비밀번호가 올바르지 않습니다."));
         } catch (Exception e) {
-            log.error("Login error: ", e);
+            log.error("[로그인 실패] 서버 오류 - email={}, error={}", loginRequest.getEmail(), e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(StandardResponse.error("로그인 처리 중 오류가 발생했습니다."));
         }
